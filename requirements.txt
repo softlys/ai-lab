@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+pydantic
+anthropic
+pypdf
+python-multipart
+python-dotenv
+
+# для тестов
+pytest
+httpx
