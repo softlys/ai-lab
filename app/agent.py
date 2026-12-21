@@ -76,6 +76,8 @@ def _execute_tool(name: str, tool_input: dict) -> str:
         if name == "read_file":
             return json.dumps({"content": read_file(tool_input["filename"])})
         return json.dumps({"error": f"Неизвестный инструмент: {name}"})
+    except (KeyError, TypeError):
+        return json.dumps({"error": "Invalid or missing tool arguments"})
     except (CalculatorError, WeatherError, FileToolError) as e:
         return json.dumps({"error": str(e)})
 

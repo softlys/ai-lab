@@ -86,3 +86,10 @@ def test_agent_run_success(mock_run):
 def test_agent_run_unavailable_returns_503(mock_run):
     response = client.post("/agent/run", json={"task": "Сколько будет 2+2?"})
     assert response.status_code == 503
+
+
+def test_missing_tool_arguments():
+    import json
+    from app.agent import _execute_tool
+
+    assert "Invalid" in json.loads(_execute_tool("read_file", {}))["error"]
