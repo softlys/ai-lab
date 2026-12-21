@@ -77,7 +77,7 @@ def classify_text(text: str, retries: int = 1) -> dict:
             return _parse_json(raw_text)
         except (json.JSONDecodeError, ValueError) as e:
             last_error = e
-            logger.warning("Попытка %s: LLM вернул не-JSON ответ: %r", attempt + 1, raw_text)
+            logger.warning("Попытка %s: LLM вернул не-JSON ответ", attempt + 1)
             continue
 
     raise LLMBadResponseError(f"LLM не вернул валидный JSON после {retries + 1} попыток") from last_error
