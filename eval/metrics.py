@@ -2,6 +2,8 @@ from eval.config import DEFAULT_PRICING, PRICING_PER_MILLION_TOKENS
 
 
 def accuracy(y_true: list[str], y_pred: list[str]) -> float:
+    if len(y_true) != len(y_pred):
+        raise ValueError("Expected a prediction per sample")
     if not y_true:
         return 0.0
     correct = sum(1 for t, p in zip(y_true, y_pred) if t == p)
@@ -20,6 +22,8 @@ def _precision_recall_f1_for_label(y_true: list[str], y_pred: list[str], label: 
 
 
 def macro_f1(y_true: list[str], y_pred: list[str]) -> float:
+    if len(y_true) != len(y_pred):
+        raise ValueError("Expected a prediction per sample")
     labels = sorted(set(y_true) | set(y_pred))
     if not labels:
         return 0.0
