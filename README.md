@@ -112,3 +112,6 @@ ai-document-extractor/
 
 
 
+
+
+Uploads accept UTF-8 TXT or readable PDF files up to 10 MiB. Invalid input returns HTTP 422 and oversized files return 413.

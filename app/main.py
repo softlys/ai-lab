@@ -46,12 +46,15 @@ async def extract(
             detail=f"Неизвестный тип документа: {doc_type}. Доступные: {list(DOC_TYPE_SCHEMAS)}",
         )
 
-    content = await file.read()
+    limit = 10 * 1024 * 1024
+    content = await file.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(status_code=413, detail="File exceeds 10 MiB")
     if not content:
         raise HTTPException(status_code=422, detail="Файл пустой")
 
     try:
-        text = extract_text(file.filename, content)
+        text = extract_text(file.filename or "", content)
     except UnsupportedFileTypeError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 
