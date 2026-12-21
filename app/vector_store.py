@@ -1,7 +1,5 @@
 import uuid
 
-import chromadb
-
 from app.config import settings
 
 _client = None
@@ -11,6 +9,8 @@ _collection = None
 def get_collection():
     global _client, _collection
     if _collection is None:
+        import chromadb
+
         _client = chromadb.PersistentClient(path=settings.chroma_dir)
         # Без указания embedding_function Chroma использует свою встроенную
         # локальную модель эмбеддингов (ONNX MiniLM) — работает без API-ключей.

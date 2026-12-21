@@ -14,6 +14,8 @@ def chunk_text(text: str, chunk_size: int = 800, overlap: int = 120) -> list[str
     Простой подход (не по токенам), но для портфолио-проекта
     достаточно точен и не тянет лишних зависимостей.
     """
+    if not 0 <= overlap < chunk_size:
+        raise ValueError("Expected 0 <= overlap < chunk_size")
     text = clean_text(text)
     if not text:
         return []

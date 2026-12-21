@@ -116,3 +116,6 @@ rag-knowledge-base/
 - эндпоинт для удаления документа из базы;
 - ре-ранжирование найденных фрагментов перед отправкой в LLM для более точного ответа.
 
+
+
+Uploads accept UTF-8 TXT or readable PDF files up to 10 MiB. Invalid input returns HTTP 422 and oversized files return 413.
