@@ -1,0 +1,6 @@
+anthropic
+pandas
+python-dotenv
+
+# для тестов
+pytest
