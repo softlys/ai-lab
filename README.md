@@ -1,5 +1,7 @@
 # AI Lab
 
+[![Project checks](https://github.com/softlys/ai-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/softlys/ai-lab/actions/workflows/ci.yml)
+
 Five Python projects for document processing, retrieval, model evaluation and tool use.
 
 | Project | Purpose | History |
@@ -12,4 +14,4 @@ Five Python projects for document processing, retrieval, model evaluation and to
 
 ## Running a project
 
-Open its folder and follow the local README. Run commands from that directory using a separate virtual environment for each project. Workflows inside project folders are retained for reference and do not run automatically.
+Open its folder and follow the local README. Run commands from that directory using a separate virtual environment for each project. The root workflow checks each project in an isolated job.
