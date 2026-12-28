@@ -1,123 +1,28 @@
-# Tool-Calling AI Agent
+# Tool-Calling Agent
 
-Ставишь задачу на естественном языке — LLM сама решает, какой инструмент вызвать (калькулятор, погода, чтение файлов), выполняет цепочку вызовов и собирает итоговый ответ.
+[Русская документация](README.ru.md) · [Collection](../README.md)
 
-## О проекте
+The model selects tools, reads their outputs and assembles an answer. Try the calculator endpoint separately to distinguish tool errors from model failures. Use a disposable working directory for file examples.
 
-В отличие от простого запроса "вопрос → ответ", здесь модель сама принимает решение о том, какие данные ей нужны, и запрашивает их через инструменты — это основа того, как строятся практические AI-агенты, автоматизирующие реальные задачи (а не просто отвечающие на вопросы по своим знаниям).
+## Local setup
 
-## Возможности
-
-- `POST /agent/run` — полный агентный цикл: LLM анализирует задачу, вызывает нужные инструменты (возможно несколько раз подряд) и формирует финальный ответ
-- Возвращается не только ответ, но и **trace** — какие инструменты были вызваны, с какими аргументами и что вернули (прозрачность работы агента)
-- Инструменты:
-  - **calculator** — безопасное вычисление арифметических выражений (без `eval()`, через разбор AST)
-  - **get_weather** — текущая погода в городе через бесплатный Open-Meteo API (без API-ключа)
-  - **list_files / read_file** — чтение файлов из изолированной рабочей папки `workspace/`
-- Каждый инструмент также доступен **отдельным эндпоинтом** (`/tools/...`) — можно проверить логику инструментов напрямую, без обращения к LLM и без API-ключа
-
-## Как это работает
-
-Задача → LLM решает, нужен ли инструмент → если да, сервис выполняет вызов инструмента → результат возвращается модели → модель либо вызывает ещё один инструмент, либо формирует финальный ответ. Цикл ограничен 5 шагами, чтобы избежать зацикливания.
-
-## Технологии
-
-- Python 3.12
-- FastAPI
-- Anthropic Python SDK — Tool Use (Function Calling)
-- requests — обращение к Open-Meteo API
-- pytest — тесты с мокнутыми LLM и внешним API погоды
-
-## Установка
+Run these commands from this project folder with Python 3.12. On Windows activate the environment with `.venv\Scripts\Activate.ps1`.
 
 ```bash
-git clone https://github.com/<your-username>/tool-calling-agent.git
-cd tool-calling-agent
-
-python -m venv venv
-venv\Scripts\activate       # Windows
-# source venv/bin/activate  # Linux/macOS
-
-pip install -r requirements.txt
-
-cp .env.example .env
-# впиши свой ANTHROPIC_API_KEY в .env
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt pytest
+python -m pytest -q
 ```
 
-## Использование
+## Try it
 
-```bash
-uvicorn app.main:app --reload
-```
-Открой http://localhost:8000/docs
+Set `ANTHROPIC_API_KEY` in your shell for live model calls. Requests may incur charges. Use synthetic data for examples.
 
-**Полный агент** (нужен API-ключ):
-```bash
-curl -X POST http://localhost:8000/agent/run \
-  -H "Content-Type: application/json" \
-  -d '{"task": "Сколько будет (25 + 15) * 2, и какая сейчас погода в Москве?"}'
+Start the API with `uvicorn app.main:app --reload`. Open [the interactive API docs](http://127.0.0.1:8000/docs), choose **Try it out** and submit this example.
+
+```text
+POST /agent/run with {"task":"Calculate 17 times 42 and explain the result."}
 ```
 
-**Инструменты по отдельности** (API-ключ НЕ нужен):
-```bash
-curl -X POST http://localhost:8000/tools/calculator -H "Content-Type: application/json" -d '{"expression": "2 ** 10"}'
-curl -X POST http://localhost:8000/tools/weather -H "Content-Type: application/json" -d '{"city": "Москва"}'
-curl http://localhost:8000/tools/files
-curl http://localhost:8000/tools/files/notes.txt
-```
-
-## Тесты
-
-```bash
-pytest
-```
-Не требуют API-ключа — LLM и внешний вызов погоды замокан. Инструменты (калькулятор, файлы) тестируются напрямую, по-настоящему.
-
-## Структура проекта
-
-```
-tool-calling-agent/
-├── app/
-│   ├── main.py             # FastAPI app: /agent/run + отдельные /tools/*
-│   ├── agent.py             # орхестрация цикла вызова инструментов
-│   ├── schemas.py
-│   ├── config.py
-│   └── tools/
-│       ├── calculator.py
-│       ├── weather.py
-│       └── files.py
-├── workspace/                # песочница для инструмента чтения файлов
-│   └── notes.txt
-├── tests/
-│   └── test_agent.py
-├── requirements.txt
-├── Dockerfile
-├── .env.example
-└── README.md
-```
-
-## Технические особенности
-
-- **Безопасный калькулятор без `eval()`**: выражение разбирается в AST и вычисляется только по явному списку разрешённых операций — произвольный код (например, `__import__('os').system(...)`) выполнить нельзя, в отличие от наивной реализации через `eval()`.
-- **Защита от path traversal**: инструмент чтения файлов проверяет, что итоговый путь остаётся внутри `workspace/`, и не даст прочитать файлы за её пределами (например, через `../../etc/passwd`).
-- **Инструменты тестируемы независимо от LLM**: у каждого инструмента есть прямой HTTP-эндпоинт — можно проверить и продемонстрировать логику инструментов без единого обращения к платному API.
-- **Trace выполнения**: ответ агента содержит не только финальный текст, но и полную историю вызовов инструментов — полезно для отладки и для объяснения того, "как агент пришёл к такому ответу".
-- **Ограничение числа шагов**: цикл агента ограничен `MAX_TURNS`, чтобы модель не могла зациклиться на вызовах инструментов бесконечно.
-
-## Ограничения
-
-- Файловый инструмент работает только с папкой `workspace/` внутри проекта — это осознанное ограничение безопасности, а не баг.
-- Погодный сервис (Open-Meteo) — бесплатный и без ключа, но менее детальный, чем платные аналоги.
-- Нет персистентной памяти между запросами — каждый вызов `/agent/run` начинается "с чистого листа".
-
-## Дальнейшее развитие
-
-Идеи на будущее, не реализовано:
-
-- добавить инструмент веб-поиска;
-- сохранять историю диалога между запросами (многошаговый разговор с агентом);
-- добавить инструмент записи файлов (сейчас только чтение — из соображений безопасности);
-- потоковая выдача (streaming) ответа агента.
-
-
-
+[Browse the tests](tests/) · [CI results](https://github.com/softlys/ai-lab/actions/workflows/ci.yml)

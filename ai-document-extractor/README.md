@@ -1,117 +1,28 @@
-# AI Document Extractor
+# Document Extractor
 
-Загружаешь счёт, резюме или договор — модель извлекает структурированные данные и возвращает строгий JSON, провалидированный через Pydantic.
+[Русская документация](README.ru.md) · [Collection](../README.md)
 
-## О проекте
+Choose invoice, resume or contract to select the output schema. Pydantic checks the fields before returning JSON. Verify extracted amounts against the source before posting a transaction.
 
-Ручной перенос данных из документов (кто выставил счёт, на какую сумму, какие навыки в резюме) — рутинная задача, которую легко автоматизировать, если гарантировать, что результат всегда приходит в предсказуемом формате, а не в виде текста, который надо парсить самому.
+## Local setup
 
-## Чем отличается от llm-classifier-service
-
-Оба проекта извлекают структуру из текста, но по-разному:
-- `llm-classifier-service` просит модель вернуть JSON текстом и парсит его вручную (с повторной попыткой, если формат нарушен).
-- Этот проект использует **принудительный вызов инструмента** (`tool_choice`) — модель физически не может ответить ничем, кроме валидного JSON по заданной схеме. Это более надёжный подход для продакшена, где нельзя допустить "почти правильный" ответ.
-
-## Возможности
-
-- `POST /extract?doc_type=...` — загрузка PDF/TXT и извлечение данных под один из трёх типов документов:
-  - **invoice** — номер счёта, дата, поставщик, сумма, валюта, срок оплаты
-  - **resume** — ФИО, контакты, навыки, стаж, образование
-  - **contract** — номер договора, стороны, дата вступления в силу, срок, предмет договора
-- `GET /doc-types` — список доступных типов документов
-- Гарантированно структурированный ответ — данные от LLM дополнительно валидируются через Pydantic перед отдачей клиенту
-
-## Как это работает
-
-Файл → извлечение текста (`pypdf` для PDF) → выбор JSON-схемы по типу документа (Pydantic-модель конвертируется в JSON Schema автоматически) → запрос к Claude с этой схемой как обязательным инструментом (`tool_choice`) → модель обязана вызвать инструмент с данными, соответствующими схеме → повторная валидация через Pydantic на стороне сервиса → ответ.
-
-## Технологии
-
-- Python 3.12
-- FastAPI
-- Anthropic Python SDK — Tool Use с принудительным вызовом (`tool_choice`)
-- Pydantic — и как источник JSON-схемы, и как финальный валидатор
-- pypdf — извлечение текста из PDF
-- pytest — тесты с мокнутым вызовом LLM
-
-## Установка
+Run these commands from this project folder with Python 3.12. On Windows activate the environment with `.venv\Scripts\Activate.ps1`.
 
 ```bash
-git clone https://github.com/<your-username>/ai-document-extractor.git
-cd ai-document-extractor
-
-python -m venv venv
-venv\Scripts\activate       # Windows
-# source venv/bin/activate  # Linux/macOS
-
-pip install -r requirements.txt
-
-cp .env.example .env
-# впиши свой ANTHROPIC_API_KEY в .env
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt pytest
+python -m pytest -q
 ```
 
-## Использование
+## Try it
 
-```bash
-uvicorn app.main:app --reload
-```
-Открой http://localhost:8000/docs
+Set `ANTHROPIC_API_KEY` in your shell for live model calls. Requests may incur charges. Use synthetic data for examples.
 
-```bash
-curl -X POST "http://localhost:8000/extract?doc_type=invoice" -F "file=@invoice.pdf"
-curl -X POST "http://localhost:8000/extract?doc_type=resume" -F "file=@resume.pdf"
-curl -X POST "http://localhost:8000/extract?doc_type=contract" -F "file=@contract.pdf"
+Start the API with `uvicorn app.main:app --reload`. Open [the interactive API docs](http://127.0.0.1:8000/docs), choose **Try it out** and submit this example.
+
+```text
+POST /extract?doc_type=invoice with a PDF or TXT file in the file field
 ```
 
-## Тесты
-
-```bash
-pytest
-```
-Не требуют API-ключа — вызов LLM замокан. Проверяются: успешное извлечение, неизвестный тип документа, неподдерживаемый формат файла, ответ LLM не прошёл валидацию, LLM недоступен.
-
-## Структура проекта
-
-```
-ai-document-extractor/
-├── app/
-│   ├── main.py               # FastAPI app и роуты
-│   ├── schemas.py             # Pydantic-схемы: InvoiceData, ResumeData, ContractData
-│   ├── extraction_client.py   # запрос к Claude с принудительным tool_choice
-│   ├── document_loader.py     # извлечение текста из PDF/TXT
-│   └── config.py
-├── tests/
-│   └── test_extract.py
-├── requirements.txt
-├── Dockerfile
-├── .env.example
-└── README.md
-```
-
-## Технические особенности
-
-- **Структурированный вывод через `tool_choice`, а не парсинг текста**: JSON-схема Pydantic-модели передаётся модели как обязательный инструмент — гарантия валидного формата на уровне API, а не на честном слове модели.
-- **Схема генерируется из Pydantic-модели автоматически** (`model_json_schema()`) — единственный источник правды одновременно и для валидации, и для описания того, что должна вернуть модель; не нужно поддерживать две копии одной и той же структуры.
-- **Двойная валидация**: сначала модель обязана вернуть данные по схеме через tool_choice, затем сервис ещё раз валидирует результат через Pydantic перед отдачей — если модель всё же что-то напутает (например, с типом поля), это будет поймано, а не отдано клиенту как есть.
-- **Расширяемость на новые типы документов**: добавить новый тип — это просто новая Pydantic-модель и одна строчка в `DOC_TYPE_SCHEMAS`, без изменений в логике эндпоинта.
-
-## Ограничения
-
-- PDF без текстового слоя (сканы) не читаются — OCR не реализован.
-- Схемы полей фиксированы под три типа документов — для нового домена документов нужна новая Pydantic-модель.
-- Нет разграничения по пользователям и истории обработанных документов — сервис синхронный, без базы данных.
-
-## Дальнейшее развитие
-
-Идеи на будущее, не реализовано:
-
-- OCR для сканированных документов;
-- пакетная обработка нескольких файлов за один запрос;
-- confidence-оценка по каждому извлечённому полю;
-- сохранение истории извлечений в базу данных.
-
-
-
-
-
-Uploads accept UTF-8 TXT or readable PDF files up to 10 MiB. Invalid input returns HTTP 422 and oversized files return 413.
+[Browse the tests](tests/) · [CI results](https://github.com/softlys/ai-lab/actions/workflows/ci.yml)

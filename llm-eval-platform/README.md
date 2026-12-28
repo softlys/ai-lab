@@ -1,106 +1,26 @@
-# LLM Evaluation Platform
+# LLM Evaluation
 
-CLI-инструмент: загружаешь датасет вопросов с правильными ответами, задаёшь несколько конфигураций (модель + промпт), прогоняешь всё через LLM и получаешь таблицу сравнения по accuracy, F1, задержке и стоимости.
+[Русская документация](README.ru.md) · [Collection](../README.md)
 
-## О проекте
+Run several model and prompt configurations against the same labeled examples. Compare accuracy and F1 alongside latency and cost. The sample dataset illustrates the workflow and is too small to predict production accuracy.
 
-Когда меняешь промпт или модель в продакшен-системе, хочется знать не "кажется, стало лучше", а точные цифры: насколько выросла точность, во сколько раз изменилась скорость, сколько это будет стоить. Этот инструмент автоматизирует такое сравнение — вместо ручной проверки десятков примеров получаешь таблицу с метриками за один запуск.
+## Local setup
 
-## Возможности
-
-- Датасет в простом формате JSONL (`{"text": ..., "true_label": ...}`)
-- Несколько конфигураций для сравнения (разные модели и/или промпты) в одном запуске
-- Метрики на выходе:
-  - **accuracy** — доля правильных предсказаний
-  - **macro F1** — усреднённый F1 по всем классам (устойчив к дисбалансу классов)
-  - **latency** — среднее время ответа модели
-  - **cost** — оценка стоимости прогона в долларах, по числу токенов и цене модели
-- Результаты сохраняются в CSV (сводка + детали по каждому примеру) и выводятся таблицей в консоль
-
-## Как это работает
-
-Датасет (JSONL) + конфиг сравнения (JSON со списком `{name, model, system_prompt}`) → для каждой конфигурации каждый пример датасета отправляется в LLM → предсказанная метка сравнивается с истинной → метрики агрегируются через pandas → сохраняется сводная и подробная таблица.
-
-## Технологии
-
-- Python 3.12
-- Anthropic Python SDK
-- pandas — агрегация и таблицы метрик
-- pytest — тесты метрик и оркестрации (с мокнутым вызовом LLM)
-
-## Установка
+Run these commands from this project folder with Python 3.12. On Windows activate the environment with `.venv\Scripts\Activate.ps1`.
 
 ```bash
-git clone https://github.com/<your-username>/llm-eval-platform.git
-cd llm-eval-platform
-
-python -m venv venv
-venv\Scripts\activate       # Windows
-# source venv/bin/activate  # Linux/macOS
-
-pip install -r requirements.txt
-
-cp .env.example .env
-# впиши свой ANTHROPIC_API_KEY в .env
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt pytest
+python -m pytest -q
 ```
 
-## Использование
+## Try it
+
+Set `ANTHROPIC_API_KEY` in your shell for live model calls. Requests may incur charges. Use synthetic data for examples.
 
 ```bash
 python run_eval.py --dataset datasets/sample_classification.jsonl --config eval_config.json --output-dir results
 ```
 
-В консоли появится сводная таблица, детальные результаты сохранятся в `results/summary.csv` и `results/details.csv`.
-
-Свой датасет — просто создай свой `.jsonl` файл в том же формате и укажи путь через `--dataset`. Свои конфигурации для сравнения — отредактируй `eval_config.json` (можно сравнивать разные модели, разные промпты или и то, и другое сразу).
-
-## Тесты
-
-```bash
-pytest
-```
-Метрики и загрузка датасета тестируются напрямую — без сети. Прогон через LLM в тестах замокан, реальный API-ключ не требуется.
-
-## Структура проекта
-
-```
-llm-eval-platform/
-├── eval/
-│   ├── dataset.py       # загрузка JSONL-датасета
-│   ├── llm_runner.py     # один вызов LLM: предсказание, latency, токены
-│   ├── metrics.py        # accuracy, macro F1, оценка стоимости
-│   ├── runner.py          # прогон всего датасета по всем конфигурациям
-│   └── config.py
-├── datasets/
-│   └── sample_classification.jsonl
-├── eval_config.json       # конфигурации для сравнения (модели/промпты)
-├── run_eval.py             # точка входа (CLI)
-├── tests/
-│   └── test_eval.py
-├── requirements.txt
-├── .env.example
-└── README.md
-```
-
-## Технические особенности
-
-- **Macro F1 реализован вручную**, без scikit-learn — только по определению (precision/recall на класс → F1 → усреднение), чтобы не тянуть тяжёлую зависимость ради одной метрики.
-- **Оценка стоимости по реальному числу токенов**, а не по длине текста — берётся из `usage.input_tokens`/`usage.output_tokens` в ответе API, поэтому цифра точная, а не приблизительная.
-- **Конфигурации сравнения через JSON, а не хардкод** — добавить новую модель или промпт для сравнения можно, не трогая код.
-- **Детальный лог по каждому примеру** сохраняется отдельно от сводки — удобно найти конкретные случаи, где модель ошиблась, а не только увидеть итоговый процент.
-
-## Ограничения
-
-- Метрики (accuracy/F1) рассчитаны для задачи классификации с точным совпадением метки — для оценки качества свободных текстовых ответов (например, развёрнутых ответов на вопросы) нужны другие метрики (например, LLM-as-judge), здесь это не реализовано.
-- Цены в `config.py` — ориентировочные на момент написания, перед реальными расчётами их стоит сверить на docs.claude.com/pricing.
-- Прогон последовательный (не параллельный) — для больших датасетов это может быть медленно.
-
-## Дальнейшее развитие
-
-Идеи на будущее, не реализовано:
-
-- параллельный прогон примеров для ускорения;
-- поддержка LLM-as-judge для оценки свободных текстовых ответов;
-- визуализация результатов (графики вместо только таблиц);
-- сравнение по confusion matrix, а не только по агрегированным метрикам.
-
+[Browse the tests](tests/) · [CI results](https://github.com/softlys/ai-lab/actions/workflows/ci.yml)
